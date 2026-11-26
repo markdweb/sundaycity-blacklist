@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sunday City Blacklist</title>
+
+  <!-- PWA / Add to Home Screen -->
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#001f3f">
+  <link rel="icon" href="/icon-192.png">
+  <!-- iOS Safari "Add to Home Screen" support -->
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SC Blacklist">
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <!-- ============================================================
+       API SHIM: pamalit sa google.script.run (gumagana sa Vercel)
+       PALITAN ang API_URL ng Apps Script /exec link mo.
+  ============================================================= -->
+  <script>
+    var API_URL = 'https://script.google.com/macros/s/AKfycbzRbciw287j0iowlGpHvOdrUCRDZ6XCWzV-b6kqwbu5MkqppkHF0iSONuckUgeYzowWGQ/exec';
+
+    window.google = {
+      script: {
+        run: (function make(ok, fail) {
+          return new Proxy({}, {
+            get: function (_, prop) {
+              if (prop === 'withSuccessHandler') return function (fn) { return make(fn, fail); };
+              if (prop === 'withFailureHandler') return function (fn) { return make(ok, fn); };
+              return function () {
+                var args = Array.prototype.slice.call(arguments);
+                fetch(API_URL, {
+                  method: 'POST',
+                  // text/plain para walang CORS preflight (hindi supported ng Apps Script)
+                  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                  body: JSON.stringify({ action: 'call', fn: prop, args: args })
+                })
+                  .then(function (r) { return r.json(); })
+                  .then(
+                    function (res) { if (ok) ok(res); },
+                    function (err) { if (fail) fail(err); else console.error(err); }
+                  );
+              };
+            }
+          });
+        })(null, null)
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --navy-blue: #001f3f;
+      --navy-blue-light: #003d7a;
+      --navy-blue-dark: #001428;
+      --sidebar-width: 250px;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { overflow-x: hidden; max-width: 100%; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #001f3f 0%, #003d7a 100%);
+      min-height: 100vh;
+    }
+
+    /* Login */
+    .login-container { display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+    .login-card { background: white; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); padding: 50px; max-width: 420px; width: 100%; text-align: center; }
+    .login-icon { width: 90px; height: 90px; margin: 0 auto 20px; border-radius: 50%; background: var(--navy-blue); display: flex; align-items: center; justify-content: center; color: white; font-size: 42px; }
+    .login-title { color: var(--navy-blue); font-size: 26px; font-weight: bold; margin-bottom: 6px; }
+    .login-subtitle { color: #6c757d; margin-bottom: 30px; font-size: 14px; }
+    .login-btn { background-color: var(--navy-blue); border: none; padding: 12px; font-size: 16px; font-weight: 600; transition: all .3s; }
+    .login-btn:hover { background-color: var(--navy-blue-light); transform: translateY(-2px); }
+    .form-control:focus { border-color: var(--navy-blue); box-shadow: 0 0 0 .2rem rgba(0,31,63,.25); }
+
+    /* Layout */
+    .app-wrapper { display: flex; min-height: 100vh; background: #f5f5f5; }
+    .sidebar { width: var(--sidebar-width); background-color: var(--navy-blue); color: white; position: fixed; height: 100vh; left: 0; top: 0; overflow-y: auto; z-index: 1000; box-shadow: 2px 0 10px rgba(0,0,0,.1); transition: transform .3s ease-in-out; }
+    .sidebar-header { padding: 25px 20px; border-bottom: 1px solid rgba(255,255,255,.1); text-align: center; }
+    .sidebar-icon { width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,.1); display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; font-size: 28px; }
+    .sidebar-title { font-size: 18px; font-weight: bold; }
+    .sidebar-user { font-size: 13px; opacity: .8; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.1); }
+    .sidebar-menu { padding: 15px 0; }
+    .sidebar-menu-item { padding: 14px 25px; color: white; text-decoration: none; display: flex; align-items: center; gap: 12px; cursor: pointer; border-left: 4px solid transparent; transition: all .3s; }
+    .sidebar-menu-item:hover, .sidebar-menu-item.active { background-color: var(--navy-blue-light); border-left-color: white; }
+    .sidebar-footer { position: absolute; bottom: 0; width: 100%; padding: 20px; border-top: 1px solid rgba(255,255,255,.1); }
+    .logout-btn { width: 100%; background-color: rgba(255,255,255,.1); color: white; border: 1px solid rgba(255,255,255,.2); padding: 12px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .logout-btn:hover { background-color: rgba(255,255,255,.2); color: white; }
+    .main-content { margin-left: var(--sidebar-width); flex: 1; padding: 30px; min-height: 100vh; }
+    .page-title { color: var(--navy-blue); font-weight: bold; margin-bottom: 25px; display: flex; align-items: center; gap: 10px; font-size: 22px; }
+
+    @media (max-width: 768px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.mobile-open { transform: translateX(0); }
+      .main-content { margin-left: 0; padding: 75px 15px 25px; }
+      .page-title { font-size: 19px; margin-bottom: 18px; }
+      .content-card { padding: 15px; }
+      .stat-card { padding: 14px; }
+      .stat-card-value { font-size: 20px; }
+      .stat-card-icon { width: 38px; height: 38px; font-size: 16px; }
+      .search-box { max-width: 100%; width: 100%; }
+      table.custom-table thead th { padding: 8px; font-size: 12px; }
+      table.custom-table tbody td { padding: 8px; font-size: 13px; }
+      .login-card { padding: 30px 22px; }
+      .modal-dialog { margin: 10px; }
+    }
+    @media (max-width: 480px) {
+      .stat-card-value { font-size: 18px; }
+      .page-title { font-size: 17px; }
+      table.custom-table thead th, table.custom-table tbody td { font-size: 12px; padding: 6px; }
+    }
+    .chart-wrap { position: relative; height: 260px; width: 100%; }
+    @media (max-width: 768px) { .chart-wrap { height: 200px; } }
+    .mobile-topbar { display: none; position: fixed; top: 0; left: 0; right: 0; height: 60px; background-color: var(--navy-blue); color: white; align-items: center; gap: 12px; padding: 0 16px; z-index: 1001; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+    .mobile-topbar .menu-btn { background: rgba(255,255,255,.15); border: none; color: white; width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+    .mobile-topbar .topbar-title { font-weight: 600; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 768px) { .mobile-topbar { display: flex; } }
+    .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 999; }
+    @media (min-width: 769px) { .sidebar-overlay { display: none; } }
+
+    /* Cards */
+    .stat-card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,.06); transition: transform .2s; }
+    .stat-card:hover { transform: translateY(-3px); }
+    .stat-card-header { display: flex; justify-content: space-between; align-items: flex-start; }
+    .stat-card-title { font-size: 13px; color: #6c757d; margin-bottom: 6px; }
+    .stat-card-value { font-size: 26px; font-weight: bold; color: var(--navy-blue); }
+    .stat-card-icon { width: 45px; height: 45px; border-radius: 10px; background: var(--navy-blue); color: white; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+    .content-card { background: white; border-radius: 12px; padding: 25px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+
+    /* Table */
+    table.custom-table { width: 100%; border-collapse: collapse; }
+    table.custom-table thead th { background: var(--navy-blue); color: white; padding: 12px; font-size: 13px; white-space: nowrap; }
+    table.custom-table tbody td { padding: 10px 12px; font-size: 14px; border-bottom: 1px solid #eee; vertical-align: middle; }
+    table.custom-table tbody tr:hover { background: #f8f9fa; }
+    .search-box { position: relative; max-width: 320px; }
+    .search-box i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #6c757d; }
+    .search-box input { padding-left: 36px; }
+
+    .modal-header { background-color: var(--navy-blue); color: white; }
+    .modal-header .btn-close { filter: invert(1); }
+    .btn-navy { background-color: var(--navy-blue); color: white; border: none; }
+    .btn-navy:hover { background-color: var(--navy-blue-light); color: white; }
+
+    /* Discord post button */
+    .btn-discord { background-color: #5865F2; color: white; border: none; }
+    .btn-discord:hover { background-color: #4752C4; color: white; }
+    .btn-discord:disabled { opacity: .65; cursor: not-allowed; }
+    .btn-posted { background-color: #d1e7dd; color: #0f5132; border: 1px solid #badbcc; }
+    .btn-posted:disabled { opacity: .9; cursor: not-allowed; }
+
+    /* Toolbar controls: filter select, per-page select, view toggle */
+    .toolbar-select { min-width: 130px; }
+    .view-toggle { display: inline-flex; border: 1px solid #ced4da; border-radius: 8px; overflow: hidden; }
+    .view-toggle button { border: none; background: white; color: #495057; padding: 7px 12px; display: flex; align-items: center; }
+    .view-toggle button.active { background-color: #198754; color: white; }
+
+    /* Card view (grid) */
+    .player-card { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 2px 10px rgba(0,0,0,.06); height: 100%; display: flex; flex-direction: column; }
+    .player-card .player-card-tag { font-weight: 700; color: var(--navy-blue); font-size: 15px; }
+    .player-card .player-card-name { font-size: 14px; color: #333; margin-bottom: 6px; }
+    .player-card .player-card-reason { font-size: 13px; color: #6c757d; margin: 8px 0; word-break: break-word; }
+    .player-card .player-card-meta { font-size: 12px; color: #6c757d; margin-top: auto; padding-top: 8px; border-top: 1px solid #eee; }
+    .player-card .player-card-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .player-card .player-card-actions .btn { flex: 1 1 auto; }
+
+    /* Pagination footer */
+    .pagination-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+    /* Fix: table needs a min-width to actually overflow and trigger horizontal scroll on mobile/tablet */
+    .table-responsive {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table.custom-table {
+      min-width: 700px;
+    }
+
+    table.custom-table tbody td {
+      white-space: nowrap;
+    }
+
+    table.custom-table tbody td:nth-child(5) {
+      white-space: normal;
+      max-width: 220px;
+    }
+
+    /* ===== Players Records: mobile toolbar & header fixes ===== */
+    @media (max-width: 768px) {
+      .players-header-actions {
+        width: 100%;
+        display: flex;
+        gap: 8px;
+      }
+      .players-header-actions .btn {
+        flex: 1 1 auto;
+        white-space: nowrap;
+      }
+
+      .players-toolbar-left,
+      .players-toolbar-right {
+        width: 100%;
+      }
+      .players-toolbar-right {
+        justify-content: space-between;
+      }
+      .players-toolbar-right .toolbar-select {
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      .table-scroll-hint {
+        display: block;
+        text-align: right;
+        font-size: 11px;
+        color: #6c757d;
+        margin-bottom: 6px;
+      }
+    }
+    @media (min-width: 769px) {
+      .table-scroll-hint { display: none; }
+    }
+
+    /* ===== Dashboard mobile/tablet responsiveness ===== */
+    @media (max-width: 1024px) {
+      .dash-3col > .col-lg-4 {
+        flex: 0 0 auto;
+        width: 50%;
+      }
+      .dash-3col > .col-lg-4:last-child {
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .dash-3col > .col-lg-4 {
+        width: 100%;
+      }
+      .stat-card-value { font-size: 22px; }
+      .content-card h6 { font-size: 14px; }
+      .chart-wrap { height: 200px; }
+    }
+
+    @media (max-width: 480px) {
+      .content-card { padding: 14px; }
+      .chart-wrap { height: 180px; }
+    }
+
+    /* Recently Added table on dashboard */
+    .dashboard-recent-table table.custom-table {
+      min-width: 480px;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    /* ============================================================
+       LOGIN PAGE
+    ============================================================= */
+    function LoginPage({ onLogin }) {
+      const [username, setUsername] = useState('');
+      const [password, setPassword] = useState('');
+      const [loading, setLoading] = useState(false);
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!username || !password) {
+          Swal.fire({ icon: 'warning', title: 'Missing info', text: 'Please enter username and password.' });
+          return;
+        }
+        setLoading(true);
+        google.script.run
+          .withSuccessHandler((res) => {
+            setLoading(false);
+            if (res.success) {
+              onLogin(res.username, res.role);
+            } else {
+              Swal.fire({ icon: 'error', title: 'Login Failed', text: res.message });
+            }
+          })
+          .withFailureHandler((err) => {
+            setLoading(false);
+            Swal.fire({ icon: 'error', title: 'Error', text: err.message || String(err) });
+          })
+          .authenticateUser(username, password);
+      };
+
+      return (
+        <div className="login-container">
+          <div className="login-card">
+            <div className="login-icon"><i className="bi bi-shield-lock-fill"></i></div>
+            <div className="login-title">Sunday City Blacklist</div>
+            <div className="login-subtitle">Blacklist Management System</div>
+            <form onSubmit={handleSubmit}>
+              <div className="input-group mb-3">
+                <span className="input-group-text"><i className="bi bi-person-fill"></i></span>
+                <input type="text" className="form-control" placeholder="Username" value={username}
+                  onChange={(e) => setUsername(e.target.value)} autoFocus />
+              </div>
+              <div className="input-group mb-4">
+                <span className="input-group-text"><i className="bi bi-lock-fill"></i></span>
+                <input type="password" className="form-control" placeholder="Password" value={password}
+                  onChange={(e) => setPassword(e.target.value)} />
+              </div>
+              <button type="submit" className="btn btn-navy login-btn w-100" disabled={loading}>
+                {loading
+                  ? <span><span className="spinner-border spinner-border-sm me-2"></span>Signing In...</span>
+                  : <span><i className="bi bi-box-arrow-in-right me-2"></i>Sign In</span>}
+              </button>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    /* ============================================================
+       DASHBOARD VIEW
+    ============================================================= */
+    function DashboardView() {
+      const [stats, setStats] = useState(null);
+
+      const monthlyRef = React.useRef(null);
+      const weeklyRef = React.useRef(null);
+      const reasonRef = React.useRef(null);
+      const addedByRef = React.useRef(null);
+      const postedRef = React.useRef(null);
+
+      const monthlyChart = React.useRef(null);
+      const weeklyChart = React.useRef(null);
+      const reasonChart = React.useRef(null);
+      const addedByChart = React.useRef(null);
+      const postedChart = React.useRef(null);
+
+      useEffect(() => {
+        google.script.run.withSuccessHandler((res) => {
+          if (res.success) setStats(res.stats);
+        }).getDashboardStats();
+      }, []);
+
+      // Helper: turn a { label: count } object into top-N + "Others" bucket
+      const topN = (obj, n) => {
+        const entries = Object.entries(obj || {}).sort((a, b) => b[1] - a[1]);
+        const top = entries.slice(0, n);
+        const rest = entries.slice(n);
+        const restTotal = rest.reduce((sum, e) => sum + e[1], 0);
+        if (restTotal > 0) top.push(['Others', restTotal]);
+        return top;
+      };
+
+      const palette = ['#001f3f', '#4285f4', '#5865F2', '#0d6efd', '#6c757d', '#20c997'];
+
+      useEffect(() => {
+        if (!stats) return;
+
+        /* ---------- Monthly line chart ---------- */
+        if (monthlyRef.current) {
+          const months = Object.keys(stats.monthly).sort();
+          const counts = months.map((m) => stats.monthly[m]);
+          const ctx = monthlyRef.current.getContext('2d');
+          const gradient = ctx.createLinearGradient(0, 0, 0, 260);
+          gradient.addColorStop(0, 'rgba(66, 133, 244, 0.35)');
+          gradient.addColorStop(1, 'rgba(66, 133, 244, 0.02)');
+
+          if (monthlyChart.current) monthlyChart.current.destroy();
+          monthlyChart.current = new Chart(monthlyRef.current, {
+            type: 'line',
+            data: {
+              labels: months,
+              datasets: [{
+                label: 'Entries Added',
+                data: counts,
+                borderColor: '#4285f4',
+                backgroundColor: gradient,
+                pointBackgroundColor: '#ffffff',
+                pointBorderColor: '#4285f4',
+                pointBorderWidth: 2,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                borderWidth: 2.5,
+                tension: 0.4,
+                fill: true
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false }, tooltip: { backgroundColor: '#001f3f', padding: 10, cornerRadius: 8, displayColors: false } },
+              scales: {
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eef0f2', borderDash: [4, 4] } },
+                x: { grid: { display: false } }
+              }
+            }
+          });
+        }
+
+        /* ---------- Weekly (last 7 days) bar chart ---------- */
+        if (weeklyRef.current) {
+          const days = Object.keys(stats.daily || {});
+          const counts = days.map((d) => stats.daily[d]);
+          const labels = days.map((d) => d.slice(5)); // MM-DD
+
+          if (weeklyChart.current) weeklyChart.current.destroy();
+          weeklyChart.current = new Chart(weeklyRef.current, {
+            type: 'bar',
+            data: {
+              labels,
+              datasets: [{ label: 'Entries', data: counts, backgroundColor: '#5865F2', borderRadius: 6, maxBarThickness: 34 }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false }, tooltip: { backgroundColor: '#001f3f', padding: 10, cornerRadius: 8, displayColors: false } },
+              scales: {
+                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eef0f2', borderDash: [4, 4] } },
+                x: { grid: { display: false } }
+              }
+            }
+          });
+        }
+
+        /* ---------- Top Reasons horizontal bar ---------- */
+        if (reasonRef.current) {
+          const top = topN(stats.reasonCounts, 5);
+          if (reasonChart.current) reasonChart.current.destroy();
+          reasonChart.current = new Chart(reasonRef.current, {
+            type: 'bar',
+            data: {
+              labels: top.map((e) => e[0]),
+              datasets: [{ data: top.map((e) => e[1]), backgroundColor: palette, borderRadius: 6 }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false }, tooltip: { backgroundColor: '#001f3f', padding: 10, cornerRadius: 8 } },
+              scales: {
+                x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eef0f2', borderDash: [4, 4] } },
+                y: { grid: { display: false } }
+              }
+            }
+          });
+        }
+
+        /* ---------- Top Added By horizontal bar ---------- */
+        if (addedByRef.current) {
+          const top = topN(stats.addedByCounts, 5);
+          if (addedByChart.current) addedByChart.current.destroy();
+          addedByChart.current = new Chart(addedByRef.current, {
+            type: 'bar',
+            data: {
+              labels: top.map((e) => e[0]),
+              datasets: [{ data: top.map((e) => e[1]), backgroundColor: palette, borderRadius: 6 }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false }, tooltip: { backgroundColor: '#001f3f', padding: 10, cornerRadius: 8 } },
+              scales: {
+                x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eef0f2', borderDash: [4, 4] } },
+                y: { grid: { display: false } }
+              }
+            }
+          });
+        }
+
+        /* ---------- Discord Posted donut ---------- */
+        if (postedRef.current) {
+          if (postedChart.current) postedChart.current.destroy();
+          postedChart.current = new Chart(postedRef.current, {
+            type: 'doughnut',
+            data: {
+              labels: ['Posted', 'Not Posted'],
+              datasets: [{ data: [stats.posted, stats.notPosted], backgroundColor: ['#5865F2', '#e9ecef'], borderWidth: 0 }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '70%',
+              plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }, tooltip: { backgroundColor: '#001f3f', padding: 10, cornerRadius: 8 } }
+            }
+          });
+        }
+      }, [stats]);
+
+      if (!stats) {
+        return <div className="text-center py-5"><span className="spinner-border text-primary"></span></div>;
+      }
+
+      const statusBadgeClass = (status) => {
+        if (status === 'Blacklisted') return 'bg-danger';
+        if (status === 'Thrower') return 'bg-primary';
+        return 'bg-secondary';
+      };
+
+      return (
+        <div>
+          <h3 className="page-title"><i className="bi bi-speedometer2"></i> Dashboard</h3>
+
+          {/* Stat cards */}
+          <div className="row g-3 mb-4">
+            <div className="col-md-3 col-6">
+              <div className="stat-card">
+                <div className="stat-card-header">
+                  <div><div className="stat-card-title">Total Entries</div><div className="stat-card-value">{stats.totalEntries}</div></div>
+                  <div className="stat-card-icon"><i className="bi bi-journal-text"></i></div>
+                </div>
+              </div>
+            </div>
+            <div className="col-md-3 col-6">
+              <div className="stat-card">
+                <div className="stat-card-header">
+                  <div><div className="stat-card-title">Blacklisted</div><div className="stat-card-value">{stats.totalBlacklisted}</div></div>
+                  <div className="stat-card-icon"><i className="bi bi-slash-circle"></i></div>
+                </div>
+              </div>
+            </div>
+            <div className="col-md-3 col-6">
+              <div className="stat-card">
+                <div className="stat-card-header">
+                  <div><div className="stat-card-title">Thrower</div><div className="stat-card-value">{stats.totalThrower}</div></div>
+                  <div className="stat-card-icon" style={{ backgroundColor: '#0d6efd' }}><i className="bi bi-flag-fill"></i></div>
+                </div>
+              </div>
+            </div>
+            <div className="col-md-3 col-6">
+              <div className="stat-card">
+                <div className="stat-card-header">
+                  <div><div className="stat-card-title">Added Today</div><div className="stat-card-value">{stats.addedToday}</div></div>
+                  <div className="stat-card-icon"><i className="bi bi-calendar-plus"></i></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Monthly + Weekly trend */}
+          <div className="row g-3 mb-4">
+            <div className="col-lg-7">
+              <div className="content-card h-100">
+                <h6 className="mb-3"><i className="bi bi-graph-up-arrow me-2"></i>Entries Added Per Month</h6>
+                {Object.keys(stats.monthly).length > 0
+                  ? <div className="chart-wrap"><canvas ref={monthlyRef}></canvas></div>
+                  : <p className="text-muted mb-0">No data yet.</p>}
+              </div>
+            </div>
+            <div className="col-lg-5">
+              <div className="content-card h-100">
+                <h6 className="mb-3"><i className="bi bi-bar-chart-fill me-2"></i>Last 7 Days</h6>
+                <div className="chart-wrap"><canvas ref={weeklyRef}></canvas></div>
+              </div>
+            </div>
+          </div>
+
+          {/* Top Reasons + Top Added By + Discord Posted */}
+          <div className="row g-3 mb-4">
+            <div className="col-lg-4">
+              <div className="content-card h-100">
+                <h6 className="mb-3"><i className="bi bi-card-list me-2"></i>Top Reasons</h6>
+                {Object.keys(stats.reasonCounts).length > 0
+                  ? <div className="chart-wrap" style={{ height: '220px' }}><canvas ref={reasonRef}></canvas></div>
+                  : <p className="text-muted mb-0">No data yet.</p>}
+              </div>
+            </div>
+            <div className="col-lg-4">
+              <div className="content-card h-100">
+                <h6 className="mb-3"><i className="bi bi-person-lines-fill me-2"></i>Top Added By</h6>
+                {Object.keys(stats.addedByCounts).length > 0
+                  ? <div className="chart-wrap" style={{ height: '220px' }}><canvas ref={addedByRef}></canvas></div>
+                  : <p className="text-muted mb-0">No data yet.</p>}
+              </div>
+            </div>
+            <div className="col-lg-4">
+              <div className="content-card h-100">
+                <h6 className="mb-3"><i className="bi bi-discord me-2"></i>Discord Posting Status</h6>
+                <div className="chart-wrap" style={{ height: '220px' }}><canvas ref={postedRef}></canvas></div>
+              </div>
+            </div>
+          </div>
+
+          {/* Recently Added */}
+          <div className="content-card">
+            <h6 className="mb-3"><i className="bi bi-clock-history me-2"></i>Recently Added</h6>
+            {stats.recentEntries.length === 0 ? (
+              <p className="text-muted mb-0">No entries yet.</p>
+            ) : (
+              <div className="table-responsive">
+                <table className="custom-table">
+                  <thead>
+                    <tr><th>ID</th><th>Tag</th><th>Name</th><th>Status</th><th>Date Added</th></tr>
+                  </thead>
+                  <tbody>
+                    {stats.recentEntries.map((e) => (
+                      <tr key={e.id}>
+                        <td>{e.id}</td>
+                        <td><strong>{e.tag}</strong></td>
+                        <td>{e.name}</td>
+                        <td><span className={`badge ${statusBadgeClass(e.status)}`}>{e.status}</span></td>
+                        <td>{e.dateAdded}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    /* ============================================================
+       PLAYERS RECORDS VIEW (search + filter + per-page + list/card view)
+    ============================================================= */
+    function BlacklistView({ currentUser }) {
+      const [entries, setEntries] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [search, setSearch] = useState('');
+      const [statusFilter, setStatusFilter] = useState('All');
+      const [viewMode, setViewMode] = useState(
+        typeof window !== 'undefined' && window.innerWidth < 768 ? 'card' : 'list'
+      ); // defaults to card on mobile for readability
+      const [perPage, setPerPage] = useState(10);
+      const [currentPage, setCurrentPage] = useState(1);
+      const [showModal, setShowModal] = useState(false);
+      const [modalMode, setModalMode] = useState('add'); // 'add' or 'edit'
+      const [editId, setEditId] = useState(null);
+      const [saving, setSaving] = useState(false);
+      const [postingId, setPostingId] = useState(null);
+      const [form, setForm] = useState({ tag: '', name: '', status: 'Blacklisted', reason: '' });
+
+      const loadEntries = () => {
+        setLoading(true);
+        google.script.run.withSuccessHandler((res) => {
+          setLoading(false);
+          if (res.success) setEntries(res.entries);
+          else Swal.fire({ icon: 'error', title: 'Error', text: res.message });
+        }).getBlacklist();
+      };
+
+      useEffect(() => { loadEntries(); }, []);
+
+      const filtered = useMemo(() => {
+        let list = entries;
+        if (statusFilter !== 'All') {
+          list = list.filter((e) => e.status === statusFilter);
+        }
+        if (search.trim()) {
+          const q = search.trim().toLowerCase();
+          list = list.filter((e) => String(e.tag || '').toLowerCase().includes(q));
+        }
+        return list;
+      }, [entries, search, statusFilter]);
+
+      // Reset to page 1 whenever the filters or page size change
+      useEffect(() => { setCurrentPage(1); }, [search, statusFilter, perPage]);
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+      const safePage = Math.min(currentPage, totalPages);
+      const startIdx = (safePage - 1) * perPage;
+      const paginated = filtered.slice(startIdx, startIdx + perPage);
+
+      const statusBadgeClass = (status) => {
+        if (status === 'Blacklisted') return 'bg-danger';
+        if (status === 'Thrower') return 'bg-primary';
+        return 'bg-secondary';
+      };
+
+      const openAddModal = () => {
+        setModalMode('add');
+        setEditId(null);
+        setForm({ tag: '', name: '', status: 'Blacklisted', reason: '' });
+        setShowModal(true);
+      };
+
+      const openEditModal = (e) => {
+        setModalMode('edit');
+        setEditId(e.id);
+        setForm({ tag: e.tag, name: e.name, status: e.status, reason: e.reason || '' });
+        setShowModal(true);
+      };
+
+      const handleSave = () => {
+        if (!form.tag || !form.name) {
+          Swal.fire({ icon: 'warning', title: 'Missing info', text: 'Tag and Name are required.' });
+          return;
+        }
+        setSaving(true);
+        const onDone = (res) => {
+          setSaving(false);
+          if (res.success) {
+            setShowModal(false);
+            Swal.fire({ icon: 'success', title: 'Success', text: res.message, timer: 1500, showConfirmButton: false });
+            loadEntries();
+          } else {
+            Swal.fire({ icon: 'error', title: 'Error', text: res.message });
+          }
+        };
+        const onFail = (err) => { setSaving(false); Swal.fire({ icon: 'error', title: 'Error', text: err.message || String(err) }); };
+
+        if (modalMode === 'add') {
+          google.script.run.withSuccessHandler(onDone).withFailureHandler(onFail)
+            .addBlacklistEntry({ ...form, addedBy: currentUser });
+        } else {
+          google.script.run.withSuccessHandler(onDone).withFailureHandler(onFail)
+            .updateBlacklistEntry({ ...form, id: editId });
+        }
+      };
+
+      const handleDelete = (e) => {
+        Swal.fire({
+          icon: 'warning', title: 'Delete entry?', text: `Remove "${e.tag}" (${e.name}) from the records?`,
+          showCancelButton: true, confirmButtonText: 'Delete', confirmButtonColor: '#dc3545'
+        }).then((result) => {
+          if (result.isConfirmed) {
+            google.script.run.withSuccessHandler((res) => {
+              if (res.success) { Swal.fire({ icon: 'success', title: 'Deleted', timer: 1200, showConfirmButton: false }); loadEntries(); }
+              else Swal.fire({ icon: 'error', title: 'Error', text: res.message });
+            }).deleteBlacklistEntry(e.id);
+          }
+        });
+      };
+
+      // Posts a single record to Discord. Confirms first, shows a non-blocking
+      // loading state, then reloads the list once the backend confirms success.
+      const handlePostToDiscord = (e) => {
+        if (postingId === e.id) return;
+
+        Swal.fire({
+          icon: 'question',
+          title: 'Post to Discord?',
+          text: e.discordCount > 0
+            ? `This record has already been posted ${e.discordCount} time(s).\n\nDo you want to post it again?`
+            : 'Do you want to post this blacklist record to Discord?',
+          showCancelButton: true,
+          confirmButtonText: 'Post',
+          cancelButtonText: 'Cancel',
+          confirmButtonColor: '#5865F2'
+        }).then((result) => {
+          if (!result.isConfirmed) return;
+
+          setPostingId(e.id);
+
+          google.script.run
+            .withSuccessHandler((res) => {
+              setPostingId(null);
+              if (res.success) {
+                Swal.fire({ icon: 'success', title: 'Posted!', text: res.message, timer: 1500, showConfirmButton: false });
+                loadEntries();
+              } else {
+                Swal.fire({ icon: 'error', title: 'Failed', text: res.message });
+              }
+            })
+            .withFailureHandler((err) => {
+              setPostingId(null);
+              Swal.fire({ icon: 'error', title: 'Error', text: err.message || String(err) });
+            })
+            .postBlacklistToDiscord(e.id);
+        });
+      };
+
+      // Small local helper (no Apps Script Utilities available client-side)
+      const Utilities_formatDateForFile_ = () => {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      };
+
+      // Exports the CURRENT filtered list (respects search + status filter) to a
+      // navy-themed PDF report using jsPDF + AutoTable.
+      const handleExportPDF = () => {
+        if (filtered.length === 0) {
+          Swal.fire({ icon: 'info', title: 'Nothing to export', text: 'No entries match your current filter.' });
+          return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const navy = [0, 31, 63];
+
+        // ---- Header banner ----
+        doc.setFillColor(...navy);
+        doc.rect(0, 0, pageWidth, 70, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(18);
+        doc.text('Sunday City Blacklist', 40, 32);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(11);
+        doc.text('Player Records Report', 40, 50);
+
+        const now = new Date();
+        const dateStr = now.toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
+        doc.setFontSize(9);
+        doc.text('Generated: ' + dateStr, pageWidth - 40, 32, { align: 'right' });
+
+        // ---- Filter summary line ----
+        const filterLabel = statusFilter === 'All' ? 'All Statuses' : statusFilter;
+        const searchLabel = search.trim() ? `  |  Search: "${search.trim()}"` : '';
+        doc.setTextColor(50, 50, 50);
+        doc.setFontSize(10);
+        doc.text(`Filter: ${filterLabel}${searchLabel}  |  Total Records: ${filtered.length}`, 40, 90);
+
+        // ---- Table ----
+        const rows = filtered.map((e) => [
+          e.id, e.tag, e.name, e.status, e.reason || '-', e.dateAdded, e.addedBy
+        ]);
+
+        doc.autoTable({
+          startY: 105,
+          head: [['ID', 'Tag', 'Name', 'Status', 'Reason', 'Date Added', 'Added By']],
+          body: rows,
+          theme: 'grid',
+          headStyles: { fillColor: navy, textColor: 255, fontStyle: 'bold', fontSize: 10 },
+          bodyStyles: { fontSize: 9, textColor: 40 },
+          alternateRowStyles: { fillColor: [245, 247, 250] },
+          columnStyles: {
+            0: { cellWidth: 40 },
+            3: { cellWidth: 70 },
+            4: { cellWidth: 200 }
+          },
+          didParseCell: (data) => {
+            // Color the Status cell text red/blue like the badges in-app
+            if (data.section === 'body' && data.column.index === 3) {
+              const val = String(data.cell.raw);
+              if (val === 'Blacklisted') data.cell.styles.textColor = [220, 53, 69];
+              if (val === 'Thrower') data.cell.styles.textColor = [13, 110, 253];
+              data.cell.styles.fontStyle = 'bold';
+            }
+          },
+          didDrawPage: (data) => {
+            // Footer: page number + branding
+            const pageCount = doc.internal.getNumberOfPages();
+            doc.setFontSize(8);
+            doc.setTextColor(130, 130, 130);
+            doc.text(
+              `SundayTools Blacklist System  •  Page ${doc.internal.getCurrentPageInfo().pageNumber} of ${pageCount}`,
+              pageWidth / 2, doc.internal.pageSize.getHeight() - 20, { align: 'center' }
+            );
+          }
+        });
+
+        const fileName = `SundayCity_Blacklist_${Utilities_formatDateForFile_()}.pdf`;
+        doc.save(fileName);
+      };
+
+      return (
+        <div>
+
+          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <h3 className="page-title mb-0"><i className="bi bi-slash-circle"></i> Players Records</h3>
+            <div className="d-flex gap-2 flex-wrap players-header-actions">
+              <button className="btn btn-outline-secondary" onClick={handleExportPDF}>
+                <i className="bi bi-file-earmark-pdf-fill me-2"></i>Export PDF
+              </button>
+              <button className="btn btn-navy" onClick={openAddModal}>
+                <i className="bi bi-plus-circle me-2"></i>Add New Entry
+              </button>
+            </div>
+          </div>
+
+          <div className="content-card">
+            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+              <div className="d-flex flex-wrap gap-2 align-items-center players-toolbar-left">
+                <div className="search-box">
+                  <i className="bi bi-search"></i>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Search by tag..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <select
+                  className="form-select toolbar-select"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="All">All</option>
+                  <option value="Blacklisted">Blacklisted</option>
+                  <option value="Thrower">Thrower</option>
+                </select>
+              </div>
+
+              <div className="d-flex flex-wrap gap-2 align-items-center players-toolbar-right">
+                <div className="view-toggle">
+                  <button className={viewMode === 'list' ? 'active' : ''} onClick={() => setViewMode('list')} title="List view">
+                    <i className="bi bi-list-ul"></i>
+                  </button>
+                  <button className={viewMode === 'card' ? 'active' : ''} onClick={() => setViewMode('card')} title="Card view">
+                    <i className="bi bi-grid-3x3-gap-fill"></i>
+                  </button>
+                </div>
+                <div className="d-flex align-items-center gap-2">
+                  <span className="text-muted small">Per Page:</span>
+                  <select className="form-select toolbar-select" style={{ minWidth: '80px' }} value={perPage} onChange={(e) => setPerPage(Number(e.target.value))}>
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="d-flex justify-content-end mb-2">
+              <span className="text-muted small">{filtered.length === 0 ? 0 : startIdx + 1}-{Math.min(startIdx + perPage, filtered.length)} of {filtered.length} entries</span>
+            </div>
+
+            {loading ? (
+              <div className="text-center py-4"><span className="spinner-border text-primary"></span></div>
+            ) : filtered.length === 0 ? (
+              <div className="text-center text-muted py-4">No matching entries found.</div>
+            ) : viewMode === 'list' ? (
+              <>
+                <div className="table-scroll-hint"><i className="bi bi-arrow-left-right me-1"></i>Swipe to see more</div>
+                <div className="table-responsive">
+                  <table className="custom-table">
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Tag</th>
+                        <th>Name</th>
+                        <th>Status</th>
+                        <th>Reason</th>
+                        <th>Date Added</th>
+                        <th>Added By</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginated.map((e) => (
+                        <tr key={e.id}>
+                          <td>{e.id}</td>
+                          <td><strong>{e.tag}</strong></td>
+                          <td>{e.name}</td>
+                          <td><span className={`badge ${statusBadgeClass(e.status)}`}>{e.status}</span></td>
+                          <td>{e.reason}</td>
+                          <td>{e.dateAdded}</td>
+                          <td>{e.addedBy}</td>
+                          <td>
+                            <div className="d-flex flex-wrap gap-1">
+                              <button className="btn btn-sm btn-success" onClick={() => openEditModal(e)}><i className="bi bi-pencil-fill"></i></button>
+                              <button className="btn btn-sm btn-danger" onClick={() => handleDelete(e)}><i className="bi bi-trash-fill"></i></button>
+                              <button
+                                className="btn btn-sm btn-discord"
+                                onClick={() => handlePostToDiscord(e)}
+                                disabled={e.posted || postingId === e.id}
+                                title="Post this blacklist record to Discord."
+                              >
+                                <i className="bi bi-discord me-1"></i>
+                                {e.discordCount > 0 ? 'Post Again' : 'Post'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : (
+              <div className="row g-3">
+                {paginated.map((e) => (
+                  <div className="col-md-3 col-sm-6" key={e.id}>
+                    <div className="player-card">
+                      <div className="player-card-tag">{e.tag}</div>
+                      <div className="player-card-name">{e.name}</div>
+                      <span className={`badge ${statusBadgeClass(e.status)} align-self-start`} style={{ width: 'fit-content' }}>{e.status}</span>
+                      <div className="player-card-reason">{e.reason || <span className="text-muted">No reason given</span>}</div>
+                      <div className="player-card-meta">
+                        <div><i className="bi bi-calendar3 me-1"></i>{e.dateAdded}</div>
+                        <div><i className="bi bi-person me-1"></i>Added by {e.addedBy}</div>
+                      </div>
+                      <div className="player-card-actions">
+                        <button className="btn btn-sm btn-success" onClick={() => openEditModal(e)}><i className="bi bi-pencil-fill me-1"></i>Edit</button>
+                        <button className="btn btn-sm btn-danger" onClick={() => handleDelete(e)}><i className="bi bi-trash-fill me-1"></i>Delete</button>
+                        <button
+                          className="btn btn-sm btn-discord"
+                          onClick={() => handlePostToDiscord(e)}
+                          disabled={e.posted || postingId === e.id}
+                          title="Post this blacklist record to Discord."
+                        >
+                          <i className="bi bi-discord me-1"></i>
+                          {e.discordCount > 0 ? 'Post Again' : 'Post'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {filtered.length > 0 && (
+              <div className="pagination-bar">
+                <span className="text-muted small">Page {safePage} of {totalPages}</span>
+                <div className="d-flex gap-2">
+                  <button className="btn btn-sm btn-outline-secondary" disabled={safePage <= 1} onClick={() => setCurrentPage(safePage - 1)}>
+                    <i className="bi bi-chevron-left"></i> Previous
+                  </button>
+                  <button className="btn btn-sm btn-outline-secondary" disabled={safePage >= totalPages} onClick={() => setCurrentPage(safePage + 1)}>
+                    Next <i className="bi bi-chevron-right"></i>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {showModal && (
+            <div className="modal fade show" style={{ display: 'block', backgroundColor: 'rgba(0,0,0,0.5)' }} onClick={() => setShowModal(false)}>
+              <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+                <div className="modal-content">
+                  <div className="modal-header">
+                    <h5 className="modal-title">
+                      <i className={`bi ${modalMode === 'add' ? 'bi-plus-circle' : 'bi-pencil-fill'} me-2`}></i>
+                      {modalMode === 'add' ? 'Add New Entry' : 'Edit Entry'}
+                    </h5>
+                    <button className="btn-close" onClick={() => setShowModal(false)}></button>
+                  </div>
+                  <div className="modal-body">
+                    <div className="mb-3">
+                      <label className="form-label">Tag *</label>
+                      <input type="text" className="form-control" value={form.tag}
+                        onChange={(e) => setForm({ ...form, tag: e.target.value })} placeholder="Enter tag / ID" />
+                    </div>
+                    <div className="mb-3">
+                      <label className="form-label">Name *</label>
+                      <input type="text" className="form-control" value={form.name}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Enter name" />
+                    </div>
+                    <div className="mb-3">
+                      <label className="form-label">Status</label>
+                      <select className="form-select" value={form.status}
+                        onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                        <option value="Blacklisted">Blacklisted</option>
+                        <option value="Thrower">Thrower</option>
+                      </select>
+                    </div>
+                    <div className="mb-1">
+                      <label className="form-label">Reason</label>
+                      <textarea className="form-control" rows="3" value={form.reason}
+                        onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Enter reason"></textarea>
+                    </div>
+                    <p className="text-muted small mb-0 mt-2">
+                      <i className="bi bi-info-circle me-1"></i>
+                      Tags must be unique — duplicate tags are not allowed.
+                    </p>
+                  </div>
+                  <div className="modal-footer">
+                    <button className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                    <button className="btn btn-navy" onClick={handleSave} disabled={saving}>
+                      {saving
+                        ? <span><span className="spinner-border spinner-border-sm me-2"></span>Saving...</span>
+                        : (modalMode === 'add' ? 'Add Entry' : 'Save Changes')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* ============================================================
+       USER MANAGEMENT VIEW (Super Admin only)
+    ============================================================= */
+    function UsersView() {
+      const [users, setUsers] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [showModal, setShowModal] = useState(false);
+      const [modalMode, setModalMode] = useState('add');
+      const [oldUsername, setOldUsername] = useState('');
+      const [saving, setSaving] = useState(false);
+      const [form, setForm] = useState({ username: '', password: '', role: 'Admin', access: 'Allow' });
+
+      const loadUsers = () => {
+        setLoading(true);
+        google.script.run.withSuccessHandler((res) => {
+          setLoading(false);
+          if (res.success) setUsers(res.users);
+          else Swal.fire({ icon: 'error', title: 'Error', text: res.message });
+        }).getUsers();
+      };
+
+      useEffect(() => { loadUsers(); }, []);
+
+      const openAddModal = () => {
+        setModalMode('add');
+        setForm({ username: '', password: '', role: 'Admin', access: 'Allow' });
+        setShowModal(true);
+      };
+
+      const openEditModal = (u) => {
+        setModalMode('edit');
+        setOldUsername(u.username);
+        setForm({ username: u.username, password: '', role: u.role, access: u.access });
+        setShowModal(true);
+      };
+
+      const handleSave = () => {
+        if (!form.username || (modalMode === 'add' && !form.password)) {
+          Swal.fire({ icon: 'warning', title: 'Missing info', text: 'Username and password are required.' });
+          return;
+        }
+        setSaving(true);
+        const onDone = (res) => {
+          setSaving(false);
+          if (res.success) {
+            setShowModal(false);
+            Swal.fire({ icon: 'success', title: 'Success', text: res.message, timer: 1500, showConfirmButton: false });
+            loadUsers();
+          } else {
+            Swal.fire({ icon: 'error', title: 'Error', text: res.message });
+          }
+        };
+        const onFail = (err) => { setSaving(false); Swal.fire({ icon: 'error', title: 'Error', text: err.message || String(err) }); };
+
+        if (modalMode === 'add') {
+          google.script.run.withSuccessHandler(onDone).withFailureHandler(onFail).addUser(form);
+        } else {
+          google.script.run.withSuccessHandler(onDone).withFailureHandler(onFail).updateUser(oldUsername, form);
+        }
+      };
+
+      const handleDelete = (username) => {
+        Swal.fire({
+          icon: 'warning', title: 'Delete user?', text: `This will remove "${username}" permanently.`,
+          showCancelButton: true, confirmButtonText: 'Delete', confirmButtonColor: '#dc3545'
+        }).then((result) => {
+          if (result.isConfirmed) {
+            google.script.run.withSuccessHandler((res) => {
+              if (res.success) { Swal.fire({ icon: 'success', title: 'Deleted', timer: 1200, showConfirmButton: false }); loadUsers(); }
+              else Swal.fire({ icon: 'error', title: 'Error', text: res.message });
+            }).deleteUser(username);
+          }
+        });
+      };
+
+      return (
+        <div>
+          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <h3 className="page-title mb-0"><i className="bi bi-people-fill"></i> User Management</h3>
+            <button className="btn btn-navy" onClick={openAddModal}>
+              <i className="bi bi-person-plus me-2"></i>Add New User
+            </button>
+          </div>
+
+          <div className="content-card">
+            <div className="table-responsive">
+              <table className="custom-table">
+                <thead>
+                  <tr><th>#</th><th>Username</th><th>Role</th><th>Access</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr><td colSpan="5" className="text-center py-4"><span className="spinner-border text-primary"></span></td></tr>
+                  ) : users.map((u, i) => (
+                    <tr key={u.username}>
+                      <td>{i + 1}</td>
+                      <td>{u.username}</td>
+                      <td><span className={`badge ${u.role === 'Super Admin' ? 'bg-danger' : 'bg-primary'}`}>{u.role}</span></td>
+                      <td><span className={`badge ${u.access === 'Allow' ? 'bg-success' : 'bg-danger'}`}>{u.access}</span></td>
+                      <td>
+                        <button className="btn btn-sm btn-success me-1" onClick={() => openEditModal(u)}><i className="bi bi-pencil-fill"></i></button>
+                        <button className="btn btn-sm btn-danger" onClick={() => handleDelete(u.username)}><i className="bi bi-trash-fill"></i></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {showModal && (
+            <div className="modal fade show" style={{ display: 'block', backgroundColor: 'rgba(0,0,0,0.5)' }} onClick={() => setShowModal(false)}>
+              <div className="modal-dialog modal-dialog-centered" onClick={(e) => e.stopPropagation()}>
+                <div className="modal-content">
+                  <div className="modal-header">
+                    <h5 className="modal-title">{modalMode === 'add' ? 'Add New User' : 'Edit User'}</h5>
+                    <button className="btn-close" onClick={() => setShowModal(false)}></button>
+                  </div>
+                  <div className="modal-body">
+                    <div className="mb-3">
+                      <label className="form-label">Username</label>
+                      <input type="text" className="form-control" value={form.username}
+                        onChange={(e) => setForm({ ...form, username: e.target.value })} />
+                    </div>
+                    <div className="mb-3">
+                      <label className="form-label">Password {modalMode === 'edit' && <span className="text-muted small">(leave blank to keep current)</span>}</label>
+                      <input type="password" className="form-control" value={form.password}
+                        onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                    </div>
+                    <div className="mb-3">
+                      <label className="form-label">Role</label>
+                      <select className="form-select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+                        <option value="Admin">Admin</option>
+                        <option value="Super Admin">Super Admin</option>
+                      </select>
+                    </div>
+                    <div className="mb-1">
+                      <label className="form-label">Access</label>
+                      <select className="form-select" value={form.access} onChange={(e) => setForm({ ...form, access: e.target.value })}>
+                        <option value="Allow">Allow</option>
+                        <option value="Block">Block</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="modal-footer">
+                    <button className="btn btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                    <button className="btn btn-navy" onClick={handleSave} disabled={saving}>
+                      {saving ? <span><span className="spinner-border spinner-border-sm me-2"></span>Saving...</span> : (modalMode === 'add' ? 'Add User' : 'Save Changes')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    /* ============================================================
+       MAIN APP SHELL (sidebar + routing)
+    ============================================================= */
+    function MainApp({ currentUser, userRole, onLogout }) {
+      const [activeMenu, setActiveMenu] = useState('dashboard');
+      const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+      const menuItems = [
+        { key: 'dashboard', label: 'Dashboard', icon: 'bi-speedometer2' },
+        { key: 'blacklist', label: 'Players Records', icon: 'bi-person-badge' },
+      ];
+      if (userRole === 'Super Admin') {
+        menuItems.push({ key: 'users', label: 'User Management', icon: 'bi-people-fill' });
+      }
+
+      const goTo = (key) => { setActiveMenu(key); setMobileMenuOpen(false); };
+      const currentLabel = menuItems.find((m) => m.key === activeMenu)?.label || 'Sunday City Blacklist';
+
+      return (
+        <div className="app-wrapper">
+          <div className="mobile-topbar">
+            <button className="menu-btn" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+              <i className="bi bi-list"></i>
+            </button>
+            <span className="topbar-title">{currentLabel}</span>
+          </div>
+
+          {mobileMenuOpen && <div className="sidebar-overlay" onClick={() => setMobileMenuOpen(false)}></div>}
+
+          <div className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
+            <div className="sidebar-header">
+              <div className="sidebar-icon"><i className="bi bi-shield-lock-fill"></i></div>
+              <div className="sidebar-title">Sunday City</div>
+              <div style={{ fontSize: '12px', opacity: .8 }}>Blacklist System</div>
+              <div className="sidebar-user"><i className="bi bi-person-circle me-1"></i>{currentUser} ({userRole})</div>
+            </div>
+            <div className="sidebar-menu">
+              {menuItems.map((item) => (
+                <div key={item.key} className={`sidebar-menu-item ${activeMenu === item.key ? 'active' : ''}`} onClick={() => goTo(item.key)}>
+                  <i className={`bi ${item.icon}`}></i><span>{item.label}</span>
+                </div>
+              ))}
+            </div>
+            <div className="sidebar-footer">
+              <button className="logout-btn" onClick={onLogout}>
+                <i className="bi bi-box-arrow-right"></i><span>Logout</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="main-content">
+            {activeMenu === 'dashboard' && <DashboardView />}
+            {activeMenu === 'blacklist' && <BlacklistView currentUser={currentUser} />}
+            {activeMenu === 'users' && userRole === 'Super Admin' && <UsersView />}
+          </div>
+        </div>
+      );
+    }
+
+    /* ============================================================
+       ROOT
+    ============================================================= */
+    function App() {
+      const [currentUser, setCurrentUser] = useState('');
+      const [userRole, setUserRole] = useState('');
+      const [loggedIn, setLoggedIn] = useState(false);
+
+      const handleLogin = (username, role) => {
+        setCurrentUser(username);
+        setUserRole(role);
+        setLoggedIn(true);
+      };
+
+      const handleLogout = () => {
+        Swal.fire({
+          icon: 'question', title: 'Logout?', showCancelButton: true, confirmButtonText: 'Logout'
+        }).then((result) => {
+          if (result.isConfirmed) {
+            setLoggedIn(false);
+            setCurrentUser('');
+            setUserRole('');
+          }
+        });
+      };
+
+      if (!loggedIn) return <LoginPage onLogin={handleLogin} />;
+      return <MainApp currentUser={currentUser} userRole={userRole} onLogout={handleLogout} />;
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+
+    // Register service worker (enables "Install app" on Android; safe no-op elsewhere)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function () { /* ignore */ });
+      });
+    }
+  </script>
+</body>
+</html>
